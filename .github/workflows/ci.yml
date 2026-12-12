@@ -17,7 +17,7 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [18, 20, 22]
+        node-version: [20, 22, 24]
 
     steps:
       - name: Checkout repository
@@ -37,3 +37,41 @@ jobs:
 
       - name: Build package
         run: npm run build
+
+  node-18-consumer:
+    name: Packed package on Node.js 18
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js 24 for build tools
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Build and pack
+        run: |
+          npm ci
+          npm run build
+          npm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Setup Node.js 18 for consumer smoke test
+        uses: actions/setup-node@v6
+        with:
+          node-version: 18
+          package-manager-cache: false
+
+      - name: Install and exercise the packed package
+        run: |
+          cd "$(mktemp -d)"
+          npm init -y >/dev/null
+          npm install --engine-strict --no-audit --no-fund "$RUNNER_TEMP"/express-mongo-scaffold-*.tgz
+          node --input-type=module -e 'import assert from "node:assert/strict"; import { toPascalCase } from "express-mongo-scaffold"; assert.equal(toPascalCase("ci_smoke"), "CiSmoke");'
+          node -e 'const assert = require("node:assert/strict"); const { toPascalCase } = require("express-mongo-scaffold"); assert.equal(toPascalCase("ci_smoke"), "CiSmoke");'
+          ./node_modules/.bin/express-mongo-scaffold generate model Product --fields "name:String:required,price:Number" --output-dir generated
+          test -s generated/models/Product.js
+          test -s generated/controllers/productController.js
+          test -s generated/routes/productRoutes.js
