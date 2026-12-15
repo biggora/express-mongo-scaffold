@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - v*
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -42,13 +43,12 @@ jobs:
           npm publish --dry-run $TAG_ARG
 
       - name: Publish package
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           TAG_ARG=$(node -p "require('./package.json').version.includes('-') ? '--tag oidc-test' : ''")
-          npm publish $TAG_ARG
-
-      # Fallback for token-based publishing if OIDC trusted publishing is unavailable.
-      # Keep this disabled for the trusted publisher path; OIDC does not require NODE_AUTH_TOKEN.
-      # - name: Publish package with npm token
-      #   run: npm publish
-      #   env:
-      #     NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          if [ -n "$NPM_TOKEN" ]; then
+            npm publish --access public $TAG_ARG --//registry.npmjs.org/:_authToken="$NPM_TOKEN"
+          else
+            npm publish --access public $TAG_ARG
+          fi
