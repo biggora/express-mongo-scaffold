@@ -31,16 +31,30 @@
   },
   "keywords": [
     "express",
+    "expressjs",
     "mongodb",
     "mongoose",
     "scaffold",
     "generator",
+    "code-generator",
     "cli",
     "rest-api",
     "crud",
-    "boilerplate"
+    "boilerplate",
+    "nodejs",
+    "typescript",
+    "schema"
   ],
+  "author": "biggora",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/biggora/express-mongo-scaffold.git"
+  },
+  "homepage": "https://github.com/biggora/express-mongo-scaffold#readme",
+  "bugs": {
+    "url": "https://github.com/biggora/express-mongo-scaffold/issues"
+  },
   "dependencies": {
     "commander": "^13.0.0",
     "@inquirer/prompts": "^7.0.0",
