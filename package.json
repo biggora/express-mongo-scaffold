@@ -1,6 +1,6 @@
 {
   "name": "express-mongo-scaffold",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "CLI generator for Express.js + MongoDB REST API boilerplate with Mongoose schemas, CRUD controllers, and Express routers",
   "type": "module",
   "bin": {
@@ -51,6 +51,6 @@
     "tsup": "^9.0.0",
     "@types/ejs": "^3.1.5",
     "@types/node": "^22.0.0",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }
