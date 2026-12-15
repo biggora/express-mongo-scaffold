@@ -4,7 +4,7 @@
   "description": "CLI generator for Express.js + MongoDB REST API boilerplate with Mongoose schemas, CRUD controllers, and Express routers",
   "type": "module",
   "bin": {
-    "express-mongo-scaffold": "./dist/cli/index.js"
+    "express-mongo-scaffold": "dist/cli/index.js"
   },
   "exports": {
     ".": {

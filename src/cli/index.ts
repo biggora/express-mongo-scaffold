@@ -6,7 +6,7 @@ const program = new Command();
 program
   .name('express-mongo-scaffold')
   .description('CLI generator for Express.js + MongoDB REST API boilerplate')
-  .version('0.1.1');
+  .version('0.1.2');
 
 registerGenerateCommand(program);
 
