@@ -1,6 +1,7 @@
 # express-mongo-scaffold
 
 [![CI](https://github.com/biggora/express-mongo-scaffold/actions/workflows/ci.yml/badge.svg)](https://github.com/biggora/express-mongo-scaffold/actions/workflows/ci.yml)
+[![NPM version](https://badge.fury.io/js/express-mongo-scaffold.svg)](http://badge.fury.io/js/express-mongo-scaffold)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 CLI generator for Express.js + MongoDB REST API boilerplate. Generate Mongoose schemas, CRUD controllers with pagination, and Express routers in seconds.
