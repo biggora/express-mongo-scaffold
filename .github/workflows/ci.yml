@@ -75,3 +75,48 @@ jobs:
           test -s generated/models/Product.js
           test -s generated/controllers/productController.js
           test -s generated/routes/productRoutes.js
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { generateModel, writeFiles } from "express-mongo-scaffold";
+            const files = generateModel({ name: "ci_smoke", fields: "name:String:required" });
+            assert.equal(files.length, 3);
+            assert.equal(files[0].filePath, "models/CiSmoke.js");
+            const results = await writeFiles(files, "./lib-out");
+            assert.equal(results.length, 3);
+            assert.ok(results.every((r) => r.status === "created"));
+            await assert.rejects(() => writeFiles(files, "./lib-out"), (err) => err.code === "FILE_EXISTS");
+          '
+          node -e '
+            const assert = require("node:assert/strict");
+            const { generateModel } = require("express-mongo-scaffold");
+            const files = generateModel({ name: "ci_smoke", fields: "name:String:required" });
+            assert.equal(files.length, 3);
+            assert.equal(files[0].filePath, "models/CiSmoke.js");
+          '
+          ./node_modules/.bin/express-mongo-scaffold generate model Order --fields "total:Number:required" --output-dir json-out --json > out.json
+          node -e '
+            const assert = require("node:assert/strict");
+            const out = JSON.parse(require("fs").readFileSync("out.json", "utf8"));
+            assert.equal(out.model, "Order");
+            assert.equal(out.files.length, 3);
+            assert.ok(out.files.every((f) => f.status === "created"));
+          '
+          ./node_modules/.bin/express-mongo-scaffold generate model Dry --fields "a:String" --output-dir dry-out --dry-run
+          test ! -e dry-out
+          if ./node_modules/.bin/express-mongo-scaffold generate model Order --fields "total:Number:required" --output-dir json-out --json > err.json; then
+            echo "expected failure when files already exist"
+            exit 1
+          fi
+          node -e '
+            const e = JSON.parse(require("fs").readFileSync("err.json", "utf8"));
+            require("node:assert/strict").equal(e.error.code, "FILE_EXISTS");
+          '
+          ./node_modules/.bin/express-mongo-scaffold generate model Order --fields "total:Number:required" --output-dir json-out --json --force
+          if ./node_modules/.bin/express-mongo-scaffold generate model NoFields --json < /dev/null > nofields.json; then
+            echo "expected failure without fields in non-interactive mode"
+            exit 1
+          fi
+          node -e '
+            const e = JSON.parse(require("fs").readFileSync("nofields.json", "utf8"));
+            require("node:assert/strict").equal(e.error.code, "NO_FIELDS_NON_INTERACTIVE");
+          '

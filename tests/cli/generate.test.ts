@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { execFileSync, execSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
+import { execFileSync, execSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -231,6 +231,147 @@ describe('CLI: generate model', () => {
         threw = true;
       }
       expect(threw).toBe(true);
+    });
+  });
+});
+
+interface CliResult {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+/** Runs the built CLI with stdin that is not a TTY. */
+function run(args: string[]): CliResult {
+  const r = spawnSync(process.execPath, ['dist/cli/index.js', ...args], {
+    encoding: 'utf-8',
+    cwd: projectRoot,
+    input: '',
+    timeout: 5000,
+  });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
+const productFields = ['--fields', 'name:String:required'];
+
+describe('CLI: generate model flags', () => {
+  describe('--dry-run', () => {
+    const outDir = join(tmpDir, 'dry-run');
+
+    it('prints "Dry run" and writes nothing', () => {
+      mkdirSync(outDir, { recursive: true });
+      const r = run(['generate', 'model', 'Product', ...productFields, '--dry-run', '--output-dir', outDir]);
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain('Dry run');
+      expect(readdirSync(outDir)).toEqual([]);
+    });
+  });
+
+  describe('--json', () => {
+    it('success prints 3 files with status created', () => {
+      const outDir = join(tmpDir, 'json-ok');
+      mkdirSync(outDir, { recursive: true });
+      const r = run(['generate', 'model', 'Product', ...productFields, '--json', '--output-dir', outDir]);
+      expect(r.status).toBe(0);
+      const doc = JSON.parse(r.stdout);
+      expect(doc.model).toBe('Product');
+      expect(doc.dryRun).toBe(false);
+      expect(doc.files).toHaveLength(3);
+      for (const f of doc.files) expect(f.status).toBe('created');
+      expect(existsSync(join(outDir, 'models', 'Product.js'))).toBe(true);
+    });
+
+    it('--dry-run includes content strings and writes nothing', () => {
+      const outDir = join(tmpDir, 'json-dry');
+      mkdirSync(outDir, { recursive: true });
+      const r = run(['generate', 'model', 'Product', ...productFields, '--json', '--dry-run', '--output-dir', outDir]);
+      expect(r.status).toBe(0);
+      const doc = JSON.parse(r.stdout);
+      expect(doc.dryRun).toBe(true);
+      expect(doc.files).toHaveLength(3);
+      for (const f of doc.files) {
+        expect(f.status).toBe('dry-run');
+        expect(typeof f.content).toBe('string');
+        expect(f.content.length).toBeGreaterThan(0);
+      }
+      expect(readdirSync(outDir)).toEqual([]);
+    });
+
+    it('unknown modifier exits 1 with UNKNOWN_MODIFIER in the JSON error', () => {
+      const outDir = join(tmpDir, 'json-modifier');
+      const r = run(['generate', 'model', 'Product', '--fields', 'name:String:requierd', '--json', '--output-dir', outDir]);
+      expect(r.status).toBe(1);
+      expect(JSON.parse(r.stdout).error.code).toBe('UNKNOWN_MODIFIER');
+    });
+  });
+
+  describe('existing files', () => {
+    it('fails without --force, mentions "already exists", and leaves content untouched', () => {
+      const outDir = join(tmpDir, 'exists-no-force');
+      mkdirSync(join(outDir, 'models'), { recursive: true });
+      const modelPath = join(outDir, 'models', 'Product.js');
+      writeFileSync(modelPath, 'ORIGINAL');
+      const r = run(['generate', 'model', 'Product', ...productFields, '--output-dir', outDir]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('already exists');
+      expect(readFileSync(modelPath, 'utf-8')).toBe('ORIGINAL');
+    });
+
+    it('--force overwrites and reports overwritten in JSON', () => {
+      const outDir = join(tmpDir, 'exists-force');
+      mkdirSync(join(outDir, 'models'), { recursive: true });
+      const modelPath = join(outDir, 'models', 'Product.js');
+      writeFileSync(modelPath, 'ORIGINAL');
+      const r = run(['generate', 'model', 'Product', ...productFields, '--force', '--json', '--output-dir', outDir]);
+      expect(r.status).toBe(0);
+      const doc = JSON.parse(r.stdout);
+      expect(doc.files.filter((f: { status: string }) => f.status === 'overwritten')).toHaveLength(1);
+      expect(readFileSync(modelPath, 'utf-8')).toContain('mongoose.Schema');
+    });
+  });
+
+  describe('missing --fields without a TTY', () => {
+    it('exits 1 with a "No --fields provided" message on stderr', () => {
+      const outDir = join(tmpDir, 'no-fields');
+      const r = run(['generate', 'model', 'Product', '--output-dir', outDir]);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('No --fields provided');
+    });
+
+    it('with --json reports NO_FIELDS_NON_INTERACTIVE', () => {
+      const outDir = join(tmpDir, 'no-fields-json');
+      const r = run(['generate', 'model', 'Product', '--json', '--output-dir', outDir]);
+      expect(r.status).toBe(1);
+      expect(JSON.parse(r.stdout).error.code).toBe('NO_FIELDS_NON_INTERACTIVE');
+    });
+  });
+
+  describe('--version', () => {
+    it('prints the package.json version', () => {
+      const pkg = JSON.parse(readFileSync(join(projectRoot, 'package.json'), 'utf-8'));
+      const r = run(['--version']);
+      expect(r.status).toBe(0);
+      expect(r.stdout.trim()).toBe(pkg.version);
+    });
+  });
+
+  describe('human output', () => {
+    it('shows the app.use mount line for the model', () => {
+      const outDir = join(tmpDir, 'human-mount');
+      mkdirSync(outDir, { recursive: true });
+      const r = run(['generate', 'model', 'Product', ...productFields, '--output-dir', outDir]);
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("app.use('/api/products', require('./routes/productRoutes'));");
+    });
+  });
+
+  describe('--help', () => {
+    it('lists --dry-run, --force and --json for generate model', () => {
+      const r = run(['generate', 'model', '--help']);
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain('--dry-run');
+      expect(r.stdout).toContain('--force');
+      expect(r.stdout).toContain('--json');
     });
   });
 });

@@ -294,5 +294,11 @@ describe('parseFieldsFlag', () => {
     it('throws when the field name is a reserved name', () => {
       expect(() => parseFieldsFlag('_id:String')).toThrow();
     });
+
+    it('throws UNKNOWN_MODIFIER for an unrecognized modifier', () => {
+      expect(() => parseFieldsFlag('name:String:requierd')).toThrow(
+        expect.objectContaining({ code: 'UNKNOWN_MODIFIER' }),
+      );
+    });
   });
 });

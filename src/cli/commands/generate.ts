@@ -1,10 +1,59 @@
 import { Command } from 'commander';
-import { toPascalCase, toCamelCase, toRoutePath } from '../../core/naming.js';
-import { validateModelName, parseFieldsFlag } from '../../core/validator.js';
-import { renderAll } from '../../core/renderer/templateRenderer.js';
-import type { ModelConfig } from '../../core/types.js';
-import { loadTemplates, writeGeneratedFiles } from '../writers/fileWriter.js';
+import { ScaffoldError } from '../../core/errors.js';
+import { toCamelCase, toPascalCase, toRoutePath } from '../../core/naming.js';
+import { generateModel, writeFiles } from '../../core/generate.js';
+import type { FieldDefinition } from '../../core/types.js';
 import { promptForFields } from '../prompts/fieldPrompt.js';
+
+interface ModelOptions {
+  fields?: string;
+  outputDir: string;
+  timestamps: boolean;
+  dryRun?: boolean;
+  force?: boolean;
+  json?: boolean;
+  interactive?: boolean;
+}
+
+const HELP_EXAMPLES = `
+Examples:
+  Interactive (prompts for each field):
+    $ express-mongo-scaffold generate model User
+
+  Non-interactive:
+    $ express-mongo-scaffold generate model User --fields "name:String:required,email:String:indexed"
+
+  Preview without writing files:
+    $ express-mongo-scaffold generate model User --fields "name:String:required" --dry-run
+
+  Machine-readable output (never prompts):
+    $ express-mongo-scaffold generate model User --fields "name:String:required" --json
+
+Existing files are never overwritten unless --force is given.
+
+Exit codes:
+  0  success
+  1  error (invalid input, file already exists, no fields in a non-interactive terminal)
+`;
+
+async function resolveFields(options: ModelOptions): Promise<string | FieldDefinition[]> {
+  if (options.fields) return options.fields;
+
+  const interactive =
+    process.stdin.isTTY && process.stdout.isTTY && options.interactive !== false && !options.json;
+  if (interactive) {
+    const fields = await promptForFields();
+    if (fields.length === 0) {
+      console.warn('Warning: No fields defined. Generating model with empty schema.');
+    }
+    return fields;
+  }
+
+  throw new ScaffoldError(
+    'NO_FIELDS_NON_INTERACTIVE',
+    'No --fields provided and no interactive terminal. Example: express-mongo-scaffold generate model User --fields "name:String:required,email:String:indexed"',
+  );
+}
 
 export function registerGenerateCommand(program: Command): void {
   const generate = program
@@ -17,65 +66,56 @@ export function registerGenerateCommand(program: Command): void {
     .option('--fields <fields>', 'Comma-separated field definitions (e.g. "name:String:required,age:Number")')
     .option('--output-dir <path>', 'Output directory', '.')
     .option('--no-timestamps', 'Disable timestamps (createdAt/updatedAt)')
-    .action(async (name: string, options: { fields?: string; outputDir: string; timestamps: boolean }) => {
+    .option('--dry-run', 'Print the files that would be generated without writing them')
+    .option('--force', 'Overwrite existing files')
+    .option('--json', 'Print a single JSON document to stdout (never prompts)')
+    .option('--no-interactive', 'Never prompt; fail if --fields is missing')
+    .addHelpText('after', HELP_EXAMPLES)
+    .action(async (name: string, options: ModelOptions) => {
       try {
-        // 1. Transform and validate model name
-        const modelName = toPascalCase(name);
-        const nameResult = validateModelName(modelName);
-        if (nameResult !== true) {
-          console.error(`Error: ${nameResult}`);
-          process.exit(1);
-        }
-
-        // 2. Get fields: from --fields flag or interactive prompts
-        const fields = options.fields
-          ? parseFieldsFlag(options.fields)
-          : await promptForFields();
-
-        // Check for duplicate field names
-        const seen = new Set<string>();
-        const uniqueFields = fields.filter((field) => {
-          if (seen.has(field.name)) {
-            console.warn(`Warning: Duplicate field "${field.name}" — keeping first occurrence.`);
-            return false;
-          }
-          seen.add(field.name);
-          return true;
+        const fields = await resolveFields(options);
+        const files = generateModel({ name, fields, timestamps: options.timestamps });
+        const results = await writeFiles(files, options.outputDir, {
+          overwrite: !!options.force,
+          dryRun: !!options.dryRun,
         });
 
-        if (uniqueFields.length === 0) {
-          console.warn('Warning: No fields defined. Generating model with empty schema.');
-        }
+        const modelName = toPascalCase(name);
+        const next = `app.use('/api/${toRoutePath(modelName)}', require('./routes/${toCamelCase(modelName)}Routes'));`;
 
-        // 3. Build ModelConfig
-        const config: ModelConfig = {
-          modelName,
-          varName: toCamelCase(name),
-          routePath: toRoutePath(modelName),
-          fields: uniqueFields,
-          timestamps: options.timestamps,
-        };
-
-        // 4. Load templates and render
-        const templates = await loadTemplates();
-        const generatedFiles = renderAll(templates, config);
-
-        // 5. Write files
-        const writtenPaths = await writeGeneratedFiles(generatedFiles, options.outputDir);
-
-        // 6. Print summary
-        console.log(`\nGenerated files for model "${modelName}":`);
-        for (const filePath of writtenPaths) {
-          console.log(`  ✓ ${filePath}`);
-        }
-        console.log('');
-      } catch (error) {
-        if (error instanceof Error) {
-          console.error(`Error: ${error.message}`);
+        if (options.json) {
+          const out = {
+            model: modelName,
+            dryRun: !!options.dryRun,
+            files: results.map((r, i) => ({
+              path: r.path,
+              status: r.status,
+              ...(options.dryRun ? { content: files[i]?.content } : {}),
+            })),
+            next,
+          };
+          console.log(JSON.stringify(out));
+        } else if (options.dryRun) {
+          console.log('Dry run — no files written.');
+          for (const file of files) {
+            console.log(`\n--- ${file.filePath} ---\n${file.content}`);
+          }
         } else {
-          console.error('An unexpected error occurred');
+          console.log(`\nGenerated files for model "${modelName}":`);
+          for (const result of results) {
+            console.log(`  ✓ ${result.path}`);
+          }
+          console.log(`\nMount the router:\n  ${next}\n`);
         }
-        process.exit(1);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'An unexpected error occurred';
+        if (options.json) {
+          const code = error instanceof ScaffoldError ? error.code : 'UNKNOWN';
+          console.log(JSON.stringify({ error: { code, message } }));
+        } else {
+          console.error(`Error: ${message}`);
+        }
+        process.exitCode = 1;
       }
     });
 }

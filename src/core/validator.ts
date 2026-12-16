@@ -1,3 +1,4 @@
+import { ScaffoldError } from './errors.js';
 import type { FieldDefinition, FieldType } from './types.js';
 
 // ---------------------------------------------------------------------------
@@ -124,10 +125,11 @@ export function validateRefName(name: string): true | string {
  * @param flagValue - The raw comma-separated fields string from the CLI flag.
  * @returns An array of parsed {@link FieldDefinition} objects.
  *
- * @throws {Error} When `flagValue` is empty or contains no valid field entries.
- * @throws {Error} When a field name fails validation.
- * @throws {Error} When a field type is not one of the supported types.
- * @throws {Error} When a `ref=` value fails model-name validation.
+ * @throws {ScaffoldError} `INVALID_FIELD` when `flagValue` is empty or contains no valid field entries.
+ * @throws {ScaffoldError} `INVALID_FIELD` when a field name fails validation.
+ * @throws {ScaffoldError} `INVALID_FIELD_TYPE` when a field type is not one of the supported types.
+ * @throws {ScaffoldError} `INVALID_FIELD` when a `ref=` value fails model-name validation.
+ * @throws {ScaffoldError} `UNKNOWN_MODIFIER` when a modifier is not `required`, `indexed` or `ref=`.
  *
  * @example
  * parseFieldsFlag('name:String:required,email:String:required:indexed,author:ObjectId:ref=User:required');
@@ -139,13 +141,13 @@ export function validateRefName(name: string): true | string {
  */
 export function parseFieldsFlag(flagValue: string): FieldDefinition[] {
   if (flagValue.trim().length === 0) {
-    throw new Error('Fields flag value is required and cannot be empty');
+    throw new ScaffoldError('INVALID_FIELD', 'Fields flag value is required and cannot be empty');
   }
 
   const entries = flagValue.split(',').map((e) => e.trim()).filter((e) => e.length > 0);
 
   if (entries.length === 0) {
-    throw new Error('Fields flag value is required and cannot be empty');
+    throw new ScaffoldError('INVALID_FIELD', 'Fields flag value is required and cannot be empty');
   }
 
   const fields: FieldDefinition[] = [];
@@ -159,12 +161,12 @@ export function parseFieldsFlag(flagValue: string): FieldDefinition[] {
     // Validate field name
     const nameResult = validateFieldName(name);
     if (nameResult !== true) {
-      throw new Error(nameResult);
+      throw new ScaffoldError('INVALID_FIELD', nameResult);
     }
 
     // Validate field type
     if (!VALID_FIELD_TYPES.has(typeStr)) {
-      throw new Error(`Invalid field type "${typeStr}" for field "${name}"`);
+      throw new ScaffoldError('INVALID_FIELD_TYPE', `Invalid field type "${typeStr}" for field "${name}"`);
     }
 
     // Parse modifiers
@@ -181,11 +183,15 @@ export function parseFieldsFlag(flagValue: string): FieldDefinition[] {
         const refName = modifier.slice(4);
         const refResult = validateRefName(refName);
         if (refResult !== true) {
-          throw new Error(refResult);
+          throw new ScaffoldError('INVALID_FIELD', refResult);
         }
         ref = refName;
+      } else {
+        throw new ScaffoldError(
+          'UNKNOWN_MODIFIER',
+          `Unknown modifier "${modifier}" for field "${name}". Allowed: required, indexed, ref=<Model>`,
+        );
       }
-      // Unknown modifiers are silently ignored — future-proofing without speculation
     }
 
     const field: FieldDefinition = {
