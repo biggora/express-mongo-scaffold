@@ -1,0 +1,26 @@
+# express-mongo-scaffold
+
+> Generate a Mongoose model, Express CRUD controller and Express router from one CLI command or JavaScript call. Output is CommonJS. The CLI is non-interactive-friendly and `--json` prints a single JSON document. Requires Node.js >= 18; generated code needs `express` and `mongoose`.
+
+## Quick start
+
+- Preview without writing: `npx express-mongo-scaffold generate model Product --fields "name:String:required,price:Number" --dry-run --json`
+- Generate files: `npx express-mongo-scaffold generate model Product --fields "name:String:required,price:Number" --json`
+- Overwrite existing files: add `--force` (otherwise exit code 1 with `FILE_EXISTS`)
+- Install runtime dependencies of the generated code: `npm install express mongoose`
+- Field format: `name:Type[:required][:indexed][:ref=Model]`; types `String`, `Number`, `Boolean`, `Date`, `ObjectId`
+- Error output with `--json`: `{"error":{"code":"...","message":"..."}}`, exit code 1
+
+## API
+
+- `generateModel({ name, fields, timestamps? }): GeneratedFile[]` - pure; `fields` is a flag string or `FieldDefinition[]`
+- `writeFiles(files, outputDir, { overwrite?, dryRun? }): Promise<{ path, status }[]>` - status is `created`, `overwritten`, `exists` or `dry-run`; throws `ScaffoldError('FILE_EXISTS')` if a target exists and not `overwrite`/`dryRun`
+- `ScaffoldError` - `.code` is one of `INVALID_MODEL_NAME`, `INVALID_FIELD`, `INVALID_FIELD_TYPE`, `UNKNOWN_MODIFIER`, `FILE_EXISTS`, `NO_FIELDS_NON_INTERACTIVE`
+- `defaultTemplates`, `renderAll(templates, config)`, `renderTemplate(template, config)` - low-level rendering
+- `parseFieldsFlag`, `validateModelName`, `validateFieldName`, `validateRefName`, `toPascalCase`, `toCamelCase`, `pluralize`, `toRoutePath` - helpers
+
+## Docs
+
+- [README](https://github.com/biggora/express-mongo-scaffold/blob/main/README.md): CLI options, JSON schema, error codes, API and types
+- [AGENTS.md](https://github.com/biggora/express-mongo-scaffold/blob/main/AGENTS.md): usage from another app, project layout, dev commands
+- [npm package](https://www.npmjs.com/package/express-mongo-scaffold)

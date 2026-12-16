@@ -1,7 +1,7 @@
 {
   "name": "express-mongo-scaffold",
-  "version": "0.1.2",
-  "description": "CLI generator for Express.js + MongoDB REST API boilerplate with Mongoose schemas, CRUD controllers, and Express routers",
+  "version": "0.2.0",
+  "description": "Generate a Mongoose model, Express CRUD controller and router from one CLI command or JS call. Deterministic, non-interactive, JSON output.",
   "type": "module",
   "bin": {
     "express-mongo-scaffold": "dist/cli/index.js"
@@ -18,13 +18,15 @@
   "files": [
     "dist",
     "README.md",
+    "AGENTS.md",
+    "llms.txt",
     "LICENSE"
   ],
   "engines": {
     "node": ">=18.0.0"
   },
   "scripts": {
-    "build": "tsup && node scripts/copy-templates.js",
+    "build": "tsup",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "prepublishOnly": "npm run build"
@@ -43,7 +45,13 @@
     "boilerplate",
     "nodejs",
     "typescript",
-    "schema"
+    "mongoose-generator",
+    "crud-generator",
+    "express-crud",
+    "mongoose-model-generator",
+    "scaffolding",
+    "ai-agent",
+    "llm-friendly"
   ],
   "author": "biggora",
   "license": "MIT",
